@@ -5,7 +5,7 @@ description = "Model Context Protocol server that surfaces UniProtKB data as MCP
 readme = "README.md"
 license = { text = "MIT" }
 authors = [
-    { name = "Josef de la Cruz", email = "author@example.com" }
+    { name = "Jose Duarte", email = "josepipe0909@gmail.com" }
 ]
 keywords = ["mcp", "uniprot", "bioinformatics", "llm", "agent"]
 classifiers = [
