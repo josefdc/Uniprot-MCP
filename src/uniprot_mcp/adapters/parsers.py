@@ -22,21 +22,55 @@ from uniprot_mcp.models.domain import (
 )
 
 GO_ASPECT_MAP: dict[str, str] = {
+    # full names
     "biological process": "BP",
+    "molecular function": "MF",
+    "cellular component": "CC",
+    # short forms (lower/upper)
     "bp": "BP",
     "bp ": "BP",
-    "molecular function": "MF",
     "mf": "MF",
-    "cellular component": "CC",
     "cc": "CC",
+    "p": "BP",
+    "f": "MF",
+    "c": "CC",
+    "P": "BP",
+    "F": "MF",
+    "C": "CC",
 }
 
 
 def _clean_go_aspect(value: str | None) -> str | None:
     if not value:
         return None
-    lowered = value.lower().strip()
-    return GO_ASPECT_MAP.get(lowered) or value.strip().upper()  # fall back to original code
+    stripped = value.strip()
+    lowered = stripped.lower()
+    mapped = GO_ASPECT_MAP.get(lowered)
+    if mapped:
+        return mapped
+    mapped = GO_ASPECT_MAP.get(stripped)
+    return mapped or None
+
+
+def _properties_to_map(properties: Any) -> dict[str, str]:
+    """Normalize UniProt cross-reference properties into a dictionary."""
+
+    if isinstance(properties, dict):
+        return {
+            str(key): str(value)
+            for key, value in properties.items()
+            if value is not None
+        }
+    result: dict[str, str] = {}
+    if isinstance(properties, list):
+        for item in properties:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("key")
+            value = item.get("value")
+            if key is not None and value is not None:
+                result[str(key)] = str(value)
+    return result
 
 
 def _extract_protein_name(entry: dict[str, Any]) -> str | None:
@@ -47,8 +81,7 @@ def _extract_protein_name(entry: dict[str, Any]) -> str | None:
         return full_name.get("value") or full_name.get("text")
     if isinstance(full_name, str):
         return full_name
-    # Alternative names block
-    alternative = recommended.get("alternativeNames")
+    alternative = protein.get("alternativeNames")
     if isinstance(alternative, list):
         for alt in alternative:
             if isinstance(alt, dict):
@@ -59,10 +92,12 @@ def _extract_protein_name(entry: dict[str, Any]) -> str | None:
                         return text
                 elif isinstance(value, str):
                     return value
-    if isinstance(recommended, dict):
-        direct = recommended.get("value") or recommended.get("text")
-        if isinstance(direct, str):
-            return direct
+    direct = recommended.get("value") if isinstance(recommended, dict) else None
+    if isinstance(direct, str):
+        return direct
+    text = recommended.get("text") if isinstance(recommended, dict) else None
+    if isinstance(text, str):
+        return text
     return None
 
 
@@ -170,20 +205,12 @@ def _extract_xrefs(entry: dict[str, Any]) -> tuple[list[XRef], list[GOAnnotation
         identifier = xref.get("id") or xref.get("identifier")
         if not db or not identifier:
             continue
-
-        properties = xref.get("properties") or {}
-        if isinstance(properties, dict):
-            url = properties.get("url")
-        else:
-            url = None
+        prop_map = _properties_to_map(xref.get("properties"))
+        url = prop_map.get("url")
 
         if str(db).upper() == "GO":
-            term_name = None
-            aspect_token = None
-            if isinstance(properties, dict):
-                term_name = properties.get("term") or properties.get("label")
-                aspect_token = properties.get("aspect") or properties.get("category")
-            aspect = _clean_go_aspect(aspect_token)
+            term_name = prop_map.get("term") or prop_map.get("label") or prop_map.get("name")
+            aspect = _clean_go_aspect(prop_map.get("aspect") or prop_map.get("category"))
             if aspect:
                 go_terms.append(
                     GOAnnotation(

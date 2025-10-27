@@ -32,7 +32,7 @@ Tool highlights (from the UniProt OpenAPI contract):
 - `fetch_entry(accession, fields=None, version=None)` supports optional field selection and historical versions.
 - `get_sequence` asks UniProt only for sequence fields to reduce payload size.
 - `search_uniprot(query, size<=500, reviewed_only=False, fields=None, sort=None, include_isoform=False)` mirrors the REST query parameters, including `includeIsoform` and server-side sorting.
-- Set `UNIPROT_DISABLE_FIELDS=1` to disable UniProt field minimization if the API schema changes or for debugging.
+- Set `UNIPROT_ENABLE_FIELDS=1` to request minimal UniProt field subsets (handy for tests or low-bandwidth clients).
 
 ## Streamable HTTP server
 

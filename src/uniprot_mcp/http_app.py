@@ -1,3 +1,4 @@
+#src/uniprot_mcp/http_app.py
 """
 Starlette application exposing the FastMCP server over streamable HTTP.
 

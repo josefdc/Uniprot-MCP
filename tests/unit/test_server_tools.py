@@ -10,7 +10,7 @@ from uniprot_mcp.models.domain import MappingResult
 async def test_fetch_entry_tool_uses_parser(monkeypatch, load_fixture):
     payload = load_fixture("entry_reviewed.json")
 
-    async def fake_load(accession: str):  # pragma: no cover - trivial
+    async def fake_load(accession: str, **_kwargs):  # pragma: no cover - trivial
         return payload
 
     monkeypatch.setattr(server, "_load_entry", fake_load)
@@ -23,7 +23,7 @@ async def test_fetch_entry_tool_uses_parser(monkeypatch, load_fixture):
 
 @pytest.mark.asyncio
 async def test_fetch_entry_missing_returns_stub(monkeypatch):
-    async def fake_load(accession: str):
+    async def fake_load(accession: str, **_kwargs):
         return {}
 
     monkeypatch.setattr(server, "_load_entry", fake_load)
@@ -32,6 +32,23 @@ async def test_fetch_entry_missing_returns_stub(monkeypatch):
 
     assert entry.accession == "UNKNOWN"
     assert entry.reviewed is False
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_respects_optional_arguments(monkeypatch, load_fixture):
+    observed = {}
+
+    async def fake_load(accession: str, *, fields=None, version=None):
+        observed["fields"] = fields
+        observed["version"] = version
+        return load_fixture("entry_reviewed.json")
+
+    monkeypatch.setattr(server, "_load_entry", fake_load)
+
+    await server.fetch_entry("P12345", fields=["accession"], version="last")
+
+    assert observed["fields"] == ["accession"]
+    assert observed["version"] == "last"
 
 
 @pytest.mark.asyncio
@@ -111,3 +128,28 @@ async def test_map_ids_tool_with_empty_ids():
 async def test_fetch_entry_invalid_accession_raises():
     with pytest.raises(ValueError):
         await server.fetch_entry("not-a-valid-accession")
+
+
+@pytest.mark.asyncio
+async def test_map_ids_failure_status(monkeypatch):
+    async def fake_start(*args, **kwargs):
+        return "job"
+
+    async def fake_status(*args, **kwargs):
+        return {"status": "FAILED"}
+
+    async def fake_results(*args, **kwargs):
+        return {}
+
+    monkeypatch.setattr(server, "start_id_mapping", fake_start)
+    monkeypatch.setattr(server, "get_mapping_status", fake_status)
+    monkeypatch.setattr(server, "get_mapping_results", fake_results)
+
+    with pytest.raises(server.UniProtClientError):
+        await server.map_ids("UniProtKB_AC-ID", "Ensembl", ["P12345"])
+
+
+@pytest.mark.asyncio
+async def test_get_sequence_invalid_accession():
+    with pytest.raises(ValueError):
+        await server.get_sequence("invalid")

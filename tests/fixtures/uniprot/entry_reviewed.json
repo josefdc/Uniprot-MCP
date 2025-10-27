@@ -52,10 +52,17 @@
     {
       "database": "GO",
       "id": "GO:0003677",
-      "properties": {
-        "term": "DNA binding",
-        "aspect": "molecular function"
-      }
+      "properties": [
+        {"key": "term", "value": "DNA binding"},
+        {"key": "aspect", "value": "F"}
+      ]
+    },
+    {
+      "database": "PDB",
+      "id": "1ABC",
+      "properties": [
+        {"key": "url", "value": "https://example.org/pdb/1ABC"}
+      ]
     }
   ]
 }

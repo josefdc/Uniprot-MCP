@@ -78,12 +78,6 @@ def _ensure_dict(payload: Any) -> dict[str, Any]:
     raise UniProtClientError("UniProt response did not contain a JSON object.")
 
 
-def _apply_fields(value: Iterable[str] | None, env_toggle: str) -> Iterable[str] | None:
-    if os.getenv(env_toggle):
-        return None
-    return value
-
-
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
@@ -101,9 +95,8 @@ async def fetch_entry_json(
     """Return the UniProt entry payload for the provided accession."""
 
     params: dict[str, Any] = {}
-    effective_fields = _apply_fields(fields, "UNIPROT_DISABLE_FIELDS")
-    if effective_fields:
-        params["fields"] = ",".join(effective_fields)
+    if fields:
+        params["fields"] = ",".join(fields)
     if version:
         params["version"] = version
 
@@ -126,11 +119,19 @@ async def fetch_entry_json(
     return _ensure_dict(response.json())
 
 
+@retry(  # type: ignore[misc]
+    reraise=True,
+    stop=stop_after_attempt(4),
+    wait=wait_random_exponential(multiplier=0.6, max=6.0),
+    retry=retry_if_exception(_should_retry),
+    before_sleep=_before_sleep,
+)
 async def fetch_sequence_json(client: httpx.AsyncClient, accession: str) -> dict[str, Any]:
     """Fetch only the minimal fields required for sequence metadata."""
 
-    fields = _apply_fields([FIELDS_SEQUENCE_MIN], "UNIPROT_DISABLE_FIELDS")
-    params = {"fields": ",".join(fields)} if fields else None
+    params = None
+    if os.getenv("UNIPROT_ENABLE_FIELDS"):
+        params = {"fields": FIELDS_SEQUENCE_MIN}
     response = await client.get(f"/uniprotkb/{accession}", params=params)
     if response.status_code == 404:
         return {}
@@ -174,9 +175,8 @@ async def search_json(
         "query": actual_query,
         "size": bounded_size,
     }
-    effective_fields = _apply_fields(fields, "UNIPROT_DISABLE_FIELDS")
-    if effective_fields:
-        params["fields"] = ",".join(effective_fields)
+    if fields:
+        params["fields"] = ",".join(fields)
     if sort:
         params["sort"] = sort
     if include_isoform is not None:

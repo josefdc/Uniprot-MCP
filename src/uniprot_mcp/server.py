@@ -102,10 +102,14 @@ def search_help() -> str:
 
 
 @mcp.tool()  # type: ignore[misc]
-async def fetch_entry(accession: str) -> Entry:
+async def fetch_entry(
+    accession: str,
+    fields: list[str] | None = None,
+    version: str | None = None,
+) -> Entry:
     """Return a structured UniProt entry."""
 
-    payload = await _load_entry(accession)
+    payload = await _load_entry(accession, fields=fields, version=version)
     if not payload:
         return Entry(
             accession=accession,
@@ -122,6 +126,7 @@ async def fetch_entry(accession: str) -> Entry:
 async def get_sequence(accession: str) -> Sequence | None:
     """Return only the sequence metadata for an accession."""
 
+    _validate_accession(accession)
     async with new_client() as client:
         payload = await fetch_sequence_json(client, accession)
     if not payload:
@@ -142,7 +147,7 @@ async def search_uniprot(
 
     size = max(1, min(size, 500))
     effective_fields = fields
-    if not os.getenv("UNIPROT_DISABLE_FIELDS") and fields is None:
+    if fields is None and os.getenv("UNIPROT_ENABLE_FIELDS"):
         effective_fields = [FIELDS_SEARCH_LIGHT]
     async with new_client() as client:
         payload = await search_json(
@@ -193,6 +198,9 @@ def _mapping_is_complete(status: dict[str, Any]) -> bool:
         "COMPLETED",
         "DONE",
     }
+    failed_flags = {"FAILED", "ERROR", "CANCELLED"}
+    if status.get("status") in failed_flags or status.get("jobStatus") in failed_flags:
+        raise UniProtClientError(f"ID mapping failed with status: {status}")
     if status.get("status") in complete_flags:
         return True
     if status.get("jobStatus") in complete_flags:

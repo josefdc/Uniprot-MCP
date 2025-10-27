@@ -17,8 +17,12 @@ def test_parse_entry(load_fixture, fixture_name: str):
     if fixture_name == "entry_reviewed.json":
         assert entry.reviewed is True
         assert entry.sequence and entry.sequence.mol_weight == 11023
+        assert entry.sequence.crc64 == "1234567890ABCDEF"
         assert entry.go and entry.go[0].id == "GO:0003677"
+        assert entry.go[0].aspect == "MF"
         assert entry.xrefs and entry.xrefs[0].db == "Ensembl"
+        assert entry.xrefs[0].url == "https://ensembl.org/ENSP00000269305"
+        assert any(xref.db == "PDB" and xref.url for xref in entry.xrefs)
     else:
         assert entry.reviewed is False
 
@@ -31,6 +35,7 @@ def test_parse_sequence_from_entry(load_fixture):
     assert isinstance(sequence, Sequence)
     assert sequence.length == 10
     assert sequence.crc64 == "1234567890ABCDEF"
+    assert sequence.mol_weight == 11023
 
 
 def test_parse_search_hits(load_fixture):

@@ -33,7 +33,7 @@ async def test_fetch_entry_json_retries_then_succeeds(monkeypatch):
             return httpx.Response(500)
         return httpx.Response(200, json={"primaryAccession": "retry"})
 
-    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
+    monkeypatch.setenv("UNIPROT_ENABLE_FIELDS", "1")
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler),
@@ -101,7 +101,7 @@ async def test_fetch_entry_json_accepts_fields_and_version(monkeypatch):
         observed.update(request.url.params)
         return httpx.Response(200, json={"primaryAccession": "P12345"})
 
-    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
+    monkeypatch.delenv("UNIPROT_ENABLE_FIELDS", raising=False)
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
@@ -125,7 +125,7 @@ async def test_search_json_supports_optional_parameters(monkeypatch):
         observed.update(request.url.params)
         return httpx.Response(200, json={"results": []})
 
-    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
+    monkeypatch.delenv("UNIPROT_ENABLE_FIELDS", raising=False)
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
@@ -171,7 +171,7 @@ async def test_fetch_sequence_json_uses_minimal_fields(monkeypatch):
         observed.update(request.url.params)
         return httpx.Response(200, json={"sequence": {"value": "AA", "length": 2}})
 
-    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
+    monkeypatch.setenv("UNIPROT_ENABLE_FIELDS", "1")
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
@@ -180,3 +180,24 @@ async def test_fetch_sequence_json_uses_minimal_fields(monkeypatch):
 
     assert payload["sequence"]["value"] == "AA"
     assert observed["fields"] == FIELDS_SEQUENCE_MIN
+
+
+@pytest.mark.asyncio
+async def test_fetch_sequence_json_retries(monkeypatch):
+    attempts = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if attempts["count"] == 0:
+            attempts["count"] += 1
+            return httpx.Response(503)
+        return httpx.Response(200, json={"sequence": {"value": "AA", "length": 2}})
+
+    monkeypatch.setenv("UNIPROT_ENABLE_FIELDS", "1")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        payload = await uniprot_client.fetch_sequence_json(client, "P12345")
+
+    assert payload["sequence"]["length"] == 2
+    assert attempts["count"] == 1
