@@ -58,10 +58,11 @@ If `prometheus-client` is installed (included by default), metrics are served at
 
 | Tool | Description |
 | --- | --- |
-| `fetch_entry(accession, fields=None, version=None)` | Fetch a UniProtKB entry and return a typed payload (`Entry`). |
+| `fetch_entry(accession, fields=None)` | Fetch a UniProtKB entry and return a typed payload (`Entry`). Versioned entries require `fetch_entry_flatfile`. |
 | `get_sequence(accession)` | Fetch minimal sequence metadata (`Sequence`). |
 | `search_uniprot(query, size=10, reviewed_only=False, fields=None, sort=None, include_isoform=False)` | Search UniProtKB and return a list of hits (`SearchHit`). |
 | `map_ids(from_db, to_db, ids)` | Submit/poll UniProt ID mapping jobs with progress reporting (`MappingResult`). |
+| `fetch_entry_flatfile(accession, version, format="txt")` | Return a historical flatfile (txt or fasta) for a UniProt entry version. |
 
 ### Prompts
 

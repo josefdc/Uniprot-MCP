@@ -25,11 +25,12 @@ uv run uniprot-mcp
 
 The inspector will list:
 - `uniprot://uniprotkb/{accession}` and `uniprot://help/search`
-- Tools: `fetch_entry`, `get_sequence`, `search_uniprot`, `map_ids`
+- Tools: `fetch_entry`, `get_sequence`, `search_uniprot`, `map_ids`, `fetch_entry_flatfile`
 - Prompt: “Summarize Protein”
 
 Tool highlights (from the UniProt OpenAPI contract):
-- `fetch_entry(accession, fields=None, version=None)` supports optional field selection and historical versions.
+- `fetch_entry(accession, fields=None)` returns structured JSON for the current entry snapshot.
+- `fetch_entry_flatfile(accession, version, format="txt")` returns historical flatfiles (`txt` or `fasta`).
 - `get_sequence` asks UniProt only for sequence fields to reduce payload size.
 - `search_uniprot(query, size<=500, reviewed_only=False, fields=None, sort=None, include_isoform=False)` mirrors the REST query parameters, including `includeIsoform` and server-side sorting.
 - Set `UNIPROT_ENABLE_FIELDS=1` to request minimal UniProt field subsets (handy for tests or low-bandwidth clients).

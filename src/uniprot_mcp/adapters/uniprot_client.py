@@ -13,7 +13,7 @@ import os
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from tenacity import (
@@ -32,6 +32,10 @@ USER_AGENT = "uniprot-mcp/0.1"
 
 FIELDS_SEQUENCE_MIN = "accession,sequence"
 FIELDS_SEARCH_LIGHT = "accession,protein_name,organism_name,entry_type"
+FLATFILE_ACCEPT = {
+    "txt": "text/plain;format=txt",
+    "fasta": "text/plain;format=fasta",
+}
 
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 
@@ -169,6 +173,48 @@ async def fetch_entry_json(
             except httpx.HTTPStatusError as exc:
                 raise UniProtClientError(str(exc)) from exc
     return _ensure_dict(response.json())
+
+
+@retry(  # type: ignore[misc]
+    reraise=True,
+    stop=stop_after_attempt(4),
+    wait=_wait_retry_after_or_exponential,
+    retry=retry_if_exception(_should_retry),
+    before_sleep=_before_sleep,
+)
+async def fetch_entry_flatfile(
+    client: httpx.AsyncClient,
+    accession: str,
+    version: str,
+    *,
+    format: str = "txt",
+) -> str:
+    """Return a flatfile representation (txt or fasta) for a specific entry version."""
+
+    normalized_format = format.lower()
+    if normalized_format not in FLATFILE_ACCEPT:
+        raise ValueError("format must be 'txt' or 'fasta'")
+
+    headers = {"Accept": FLATFILE_ACCEPT[normalized_format]}
+    params = {"version": version, "format": normalized_format}
+
+    async with _SEMAPHORE:
+        response = await client.get(
+            f"/uniprotkb/{accession}",
+            params=params,
+            headers=headers,
+        )
+    if response.status_code == 404:
+        return ""
+    if response.status_code >= 400:
+        if response.status_code in RETRYABLE_STATUS:
+            response.raise_for_status()
+        else:
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                raise UniProtClientError(str(exc)) from exc
+    return cast(str, response.text)
 
 
 @retry(  # type: ignore[misc]

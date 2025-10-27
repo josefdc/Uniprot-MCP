@@ -209,3 +209,33 @@ async def test_fetch_sequence_json_retries(monkeypatch):
 
     assert payload["sequence"]["length"] == 2
     assert attempts["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_flatfile_sets_headers_and_params(monkeypatch):
+    observed: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed["accept"] = request.headers.get("accept")
+        observed["params"] = dict(request.url.params)
+        return httpx.Response(200, text="ENTRY DATA")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        text = await uniprot_client.fetch_entry_flatfile(client, "P12345", "6")
+
+    assert text == "ENTRY DATA"
+    assert observed["accept"] == "text/plain;format=txt"
+    assert observed["params"]["version"] == "6"
+    assert observed["params"]["format"] == "txt"
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_flatfile_rejects_unknown_format(monkeypatch):
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, text="ok")),
+        base_url=uniprot_client.DEFAULT_BASE_URL,
+    ) as client:
+        with pytest.raises(ValueError):
+            await uniprot_client.fetch_entry_flatfile(client, "P12345", "6", format="xml")

@@ -34,6 +34,9 @@ from uniprot_mcp.adapters.uniprot_client import (
     search_json,
     start_id_mapping,
 )
+from uniprot_mcp.adapters.uniprot_client import (
+    fetch_entry_flatfile as fetch_entry_flatfile_raw,
+)
 from uniprot_mcp.models.domain import Entry, MappingResult, SearchHit, Sequence
 from uniprot_mcp.prompts import register_prompts
 
@@ -68,21 +71,20 @@ async def _load_entry(
     accession: str,
     *,
     fields: Iterable[str] | None = None,
-    version: str | None = None,
-) -> dict[str, Any]:
+) -> tuple[str, dict[str, Any]]:
     normalized = _validate_accession(accession)
     async with new_client() as client:
-        payload = await fetch_entry_json(client, normalized, fields=fields, version=version)
-    return cast(dict[str, Any], payload)
+        payload = await fetch_entry_json(client, normalized, fields=fields)
+    return normalized, cast(dict[str, Any], payload)
 
 
 @mcp.resource("uniprot://uniprotkb/{accession}")  # type: ignore[misc]
 async def entry_resource(accession: str) -> str:
     """Return the raw UniProt entry JSON payload for context stuffing."""
 
-    payload = await _load_entry(accession)
+    normalized, payload = await _load_entry(accession)
     if not payload:
-        return RESOURCE_NOT_FOUND_MESSAGE.format(accession=accession)
+        return RESOURCE_NOT_FOUND_MESSAGE.format(accession=normalized)
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -110,8 +112,12 @@ async def fetch_entry(
 ) -> Entry:
     """Return a structured UniProt entry."""
 
-    normalized = _validate_accession(accession)
-    payload = await _load_entry(normalized, fields=fields, version=version)
+    if version is not None:
+        raise ValueError(
+            "Versioned entries are only available as flatfiles. "
+            "Use fetch_entry_flatfile(accession, version) for historical versions."
+        )
+    normalized, payload = await _load_entry(accession, fields=fields)
     if not payload:
         return Entry(
             accession=normalized,
@@ -162,6 +168,31 @@ async def search_uniprot(
             include_isoform=include_isoform,
         )
     return parse_search_hits(payload)
+
+
+@mcp.tool()  # type: ignore[misc]
+async def fetch_entry_flatfile(
+    accession: str,
+    version: str,
+    format: str = "txt",
+) -> str:
+    """Return the UniProt flatfile (txt or fasta) for a specific entry version."""
+
+    normalized = _validate_accession(accession)
+    normalized_format = format.lower()
+    async with new_client() as client:
+        text = cast(
+            str,
+            await fetch_entry_flatfile_raw(
+                client,
+                normalized,
+                version,
+                format=normalized_format,
+            ),
+        )
+    if not text:
+        return RESOURCE_NOT_FOUND_MESSAGE.format(accession=normalized)
+    return text
 
 
 async def _poll_mapping_job(

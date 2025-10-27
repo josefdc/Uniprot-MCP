@@ -12,7 +12,7 @@ async def test_fetch_entry_tool_uses_parser(monkeypatch, load_fixture):
 
     async def fake_load(accession: str, **_kwargs):  # pragma: no cover - trivial
         assert accession == "P12345"
-        return payload
+        return "P12345", payload
 
     monkeypatch.setattr(server, "_load_entry", fake_load)
 
@@ -25,7 +25,7 @@ async def test_fetch_entry_tool_uses_parser(monkeypatch, load_fixture):
 @pytest.mark.asyncio
 async def test_fetch_entry_missing_returns_stub(monkeypatch):
     async def fake_load(accession: str, **_kwargs):
-        return {}
+        return "P12345", {}
 
     monkeypatch.setattr(server, "_load_entry", fake_load)
 
@@ -39,26 +39,39 @@ async def test_fetch_entry_missing_returns_stub(monkeypatch):
 async def test_fetch_entry_respects_optional_arguments(monkeypatch, load_fixture):
     observed = {}
 
-    async def fake_load(accession: str, *, fields=None, version=None):
+    async def fake_load(accession: str, *, fields=None):
         observed["fields"] = fields
-        observed["version"] = version
-        return load_fixture("entry_reviewed.json")
+        return "P12345", load_fixture("entry_reviewed.json")
 
     monkeypatch.setattr(server, "_load_entry", fake_load)
 
-    await server.fetch_entry("P12345", fields=["accession"], version="last")
+    await server.fetch_entry("P12345", fields=["accession"])
 
     assert observed["fields"] == ["accession"]
-    assert observed["version"] == "last"
 
 
 @pytest.mark.asyncio
 async def test_fetch_entry_normalizes_input(monkeypatch):
-    async def fake_load(accession: str, **_kwargs):
+    def fake_validate(accession: str) -> str:
+        assert accession.strip() == "p12345"
+        return "P12345"
+
+    async def fake_fetch_entry_json(
+        client, accession: str, fields=None
+    ):  # pragma: no cover - trivial
         assert accession == "P12345"
         return {}
 
-    monkeypatch.setattr(server, "_load_entry", fake_load)
+    class DummyClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(server, "_validate_accession", fake_validate)
+    monkeypatch.setattr(server, "new_client", lambda: DummyClient())
+    monkeypatch.setattr(server, "fetch_entry_json", fake_fetch_entry_json)
 
     entry = await server.fetch_entry(" p12345 ")
 
@@ -175,6 +188,61 @@ async def test_map_ids_tool_with_empty_ids():
 async def test_fetch_entry_invalid_accession_raises():
     with pytest.raises(ValueError):
         await server.fetch_entry("not-a-valid-accession")
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_version_raises_guidance():
+    with pytest.raises(ValueError) as excinfo:
+        await server.fetch_entry("P12345", version="5")
+
+    assert "fetch_entry_flatfile" in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_flatfile_tool(monkeypatch):
+    class DummyClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):  # pragma: no cover - trivial
+            return False
+
+    async def fake_fetch_entry_flatfile(
+        _client, accession: str, version: str, *, format: str = "txt"
+    ):
+        assert accession == "P12345"
+        assert version == "5"
+        assert format == "txt"
+        return "FLATFILE"
+
+    monkeypatch.setattr(server, "new_client", lambda: DummyClient())
+    monkeypatch.setattr(server, "fetch_entry_flatfile_raw", fake_fetch_entry_flatfile)
+
+    text = await server.fetch_entry_flatfile("P12345", "5")
+
+    assert text == "FLATFILE"
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_flatfile_tool_handles_missing(monkeypatch):
+    class DummyClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):  # pragma: no cover - trivial
+            return False
+
+    async def fake_fetch_entry_flatfile(
+        _client, accession: str, version: str, *, format: str = "txt"
+    ):
+        return ""
+
+    monkeypatch.setattr(server, "new_client", lambda: DummyClient())
+    monkeypatch.setattr(server, "fetch_entry_flatfile_raw", fake_fetch_entry_flatfile)
+
+    text = await server.fetch_entry_flatfile("P12345", "5")
+
+    assert "No UniProt entry" in text
 
 
 @pytest.mark.asyncio
