@@ -59,9 +59,7 @@ async def test_fetch_entry_json_raises_on_unexpected_error():
 
 @pytest.mark.asyncio
 async def test_start_id_mapping_extracts_job_id():
-    responses: dict[str, Any] = {
-        "/idmapping/run": httpx.Response(200, json={"jobId": "abc123"})
-    }
+    responses: dict[str, Any] = {"/idmapping/run": httpx.Response(200, json={"jobId": "abc123"})}
 
     def handler(request: httpx.Request) -> httpx.Response:
         return responses[request.url.path]

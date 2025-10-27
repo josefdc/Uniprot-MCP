@@ -68,9 +68,7 @@ async def test_streamable_http_handshake_and_tools(monkeypatch, load_fixture):
         "uniprot_mcp.adapters.uniprot_client.fetch_entry_json", fake_fetch_entry_json
     )
     monkeypatch.setattr("uniprot_mcp.server.fetch_entry_json", fake_fetch_entry_json)
-    monkeypatch.setattr(
-        "uniprot_mcp.adapters.uniprot_client.search_json", fake_search_json
-    )
+    monkeypatch.setattr("uniprot_mcp.adapters.uniprot_client.search_json", fake_search_json)
     monkeypatch.setattr("uniprot_mcp.server.search_json", fake_search_json)
     monkeypatch.setattr(
         "uniprot_mcp.adapters.uniprot_client.start_id_mapping", fake_start_id_mapping

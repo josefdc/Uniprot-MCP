@@ -6,5 +6,8 @@ dist/
 wheels/
 *.egg-info
 
+# Local tooling
+bin/
+
 # Virtual environments
 .venv

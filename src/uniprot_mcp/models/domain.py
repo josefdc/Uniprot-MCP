@@ -22,9 +22,7 @@ class Sequence(BaseModel):
         default=None,
         description="Molecular weight in Daltons if reported by UniProt.",
     )
-    crc64: str | None = Field(
-        default=None, description="CRC64 checksum provided by UniProt."
-    )
+    crc64: str | None = Field(default=None, description="CRC64 checksum provided by UniProt.")
 
 
 class GOAnnotation(BaseModel):

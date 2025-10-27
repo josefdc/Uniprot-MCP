@@ -1,4 +1,4 @@
-# Running UniProt MCP (M1)
+# Running UniProt MCP
 
 This project uses [uv](https://docs.astral.sh/uv/) for everything—no `pip`, no `venv`. The commands below assume you have uv available on your `PATH`.
 
@@ -11,8 +11,8 @@ uv sync
 or, if you prefer the explicit adds used in this repo:
 
 ```bash
-uv add "mcp[cli]" httpx pydantic tenacity
-uv add --dev pytest pytest-asyncio vcrpy
+uv add "mcp[cli]" httpx pydantic tenacity starlette uvicorn
+uv add --dev pytest pytest-asyncio pytest-cov anyio[trio] vcrpy
 uv tool install ruff
 uv tool install mypy
 ```
@@ -20,7 +20,7 @@ uv tool install mypy
 ## Run the stdio server
 
 ```bash
-uv run mcp dev src/uniprot_mcp/server.py
+uv run uniprot-mcp
 ```
 
 The inspector will list:
@@ -37,7 +37,7 @@ Tool highlights (from the UniProt OpenAPI contract):
 ## Streamable HTTP server
 
 ```bash
-uv run python -m uvicorn uniprot_mcp.http_app:app --reload
+uv run uniprot-mcp-http --reload
 ```
 
 Endpoints:
@@ -56,7 +56,7 @@ The `CORSMiddleware` exposes `Mcp-Session-Id` so browser clients can resume sess
 ```bash
 uv tool run ruff check .
 uv tool run mypy src
-uv run pytest
+uv run pytest --maxfail=1 --cov=uniprot_mcp --cov-report=term-missing
 ```
 
 ## Project layout (M1)

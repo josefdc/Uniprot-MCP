@@ -94,8 +94,8 @@ def search_help() -> str:
         "- Use search_uniprot(query, size, reviewed_only, fields, sort, include_isoform)\n"
         "  to retrieve curated hits.\n"
         "- Examples:\n"
-        "    query=\"P53 AND organism:9606\", reviewed_only=True\n"
-        "    query=\"kinase AND taxonomy:9606\"\n"
+        '    query="P53 AND organism:9606", reviewed_only=True\n'
+        '    query="kinase AND taxonomy:9606"\n'
         "- Optional arguments: fields (list[str]), sort (string), include_isoform (bool).\n"
         "- The tool caps 'size' at 500 results to keep responses manageable."
     )

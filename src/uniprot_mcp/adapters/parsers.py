@@ -56,11 +56,7 @@ def _properties_to_map(properties: Any) -> dict[str, str]:
     """Normalize UniProt cross-reference properties into a dictionary."""
 
     if isinstance(properties, dict):
-        return {
-            str(key): str(value)
-            for key, value in properties.items()
-            if value is not None
-        }
+        return {str(key): str(value) for key, value in properties.items() if value is not None}
     result: dict[str, str] = {}
     if isinstance(properties, list):
         for item in properties:
@@ -282,9 +278,7 @@ def parse_search_hits(js: dict[str, Any]) -> list[SearchHit]:
             continue
         organism_block = result.get("organism", {})
         organism_name = (
-            organism_block.get("scientificName")
-            if isinstance(organism_block, dict)
-            else None
+            organism_block.get("scientificName") if isinstance(organism_block, dict) else None
         )
         entry_type = result.get("entryType") or ""
         hits.append(
