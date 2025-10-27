@@ -3,7 +3,7 @@ name = "uniprot-mcp"
 version = "0.1.0"
 description = "Model Context Protocol server that surfaces UniProtKB data as MCP resources, tools, and prompts."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 authors = [
     { name = "Jose Duarte", email = "josepipe0909@gmail.com" }
 ]
@@ -11,7 +11,6 @@ keywords = ["mcp", "uniprot", "bioinformatics", "llm", "agent"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",

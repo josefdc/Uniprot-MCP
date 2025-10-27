@@ -1,131 +1,296 @@
 # UniProt MCP Server
 
-mcp-name: io.github.josefdc/uniprot-mcp
+<!-- mcp-name: io.github.josefdc/uniprot-mcp -->
 
-The UniProt MCP server exposes curated UniProtKB data as Model Context Protocol
-(MCP) resources, tools, and prompts. It allows MCP-compatible agents to fetch
-protein entries, sequences, Gene Ontology annotations, and identifier mappings
-from the UniProt REST API through a consistent, typed interface.
+[![PyPI version](https://img.shields.io/pypi/v/uniprot-mcp.svg)](https://pypi.org/project/uniprot-mcp/)
+[![Python versions](https://img.shields.io/pypi/pyversions/uniprot-mcp.svg)](https://pypi.org/project/uniprot-mcp/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/servers/io.github.josefdc/uniprot-mcp)
 
-## Features
+A Model Context Protocol (MCP) server that provides seamless access to [UniProtKB](https://www.uniprot.org/) protein data. Query protein entries, sequences, Gene Ontology annotations, and perform ID mappings through a typed, resilient interface designed for LLM agents.
 
-- **Protocols**: Supports both stdio (development) and streamable HTTP (remote
-  deployments with proper CORS headers).
-- **Resources**: `uniprot://uniprotkb/{accession}` provides raw entry JSON;
-  `uniprot://help/search` documents query syntax.
-- **Tools**: Structured outputs for `fetch_entry`, `get_sequence`,
-  `search_uniprot`, and `map_ids` (with progress notifications).
-- **Prompts**: Built-in prompt for summarising a UniProt accession.
-- **Retries & resilience**: Tenacity-based retries for 429/5xx responses,
-  progress reporting for long-running mapping tasks, and defensive parsing of
-  UniProt payloads.
+## ✨ Features
 
-## Installation
+- **🔌 Dual Transport**: Stdio for local development and Streamable HTTP for remote deployments
+- **📊 Rich Data Access**: Fetch complete protein entries with sequences, features, GO annotations, cross-references, and taxonomy
+- **🔍 Advanced Search**: Full-text search with filtering by review status, organism, keywords, and more
+- **🔄 ID Mapping**: Convert between 200+ database identifier types with progress tracking
+- **🛡️ Production Ready**: Automatic retries with exponential backoff, CORS support, Prometheus metrics
+- **📝 Typed Responses**: Structured Pydantic models ensure data consistency
+- **🎯 MCP Primitives**: Resources, tools, and prompts designed for agent workflows
+
+## 🚀 Quick Start
+
+### Installation
 
 ```bash
 pip install uniprot-mcp
 ```
 
-## Quickstart
+### Run the Server
 
-### Stdio server (development / MCP Inspector)
-
+**Local development (stdio)**:
 ```bash
 uniprot-mcp
 ```
 
-This launches the stdio transport (the same entry point MCP Inspector uses).
-
-### Streamable HTTP server
-
+**Remote deployment (HTTP)**:
 ```bash
 uniprot-mcp-http --host 0.0.0.0 --port 8000
 ```
 
-The server exposes a health check at `/healthz` and the MCP endpoint at `/mcp`.
-Browser clients can read the `Mcp-Session-Id` response header because the
-server is configured with permissive CORS defaults.
-If `prometheus-client` is installed (included by default), metrics are served at `/metrics`.
+The HTTP server provides:
+- MCP endpoint: `http://localhost:8000/mcp`
+- Health check: `http://localhost:8000/healthz`
+- Metrics: `http://localhost:8000/metrics` (Prometheus format)
 
-## Available MCP primitives
+### Test with MCP Inspector
+
+```bash
+npx @modelcontextprotocol/inspector uniprot-mcp
+```
+
+
+## 📚 MCP Primitives
 
 ### Resources
 
-- `uniprot://uniprotkb/{accession}` – returns raw UniProtKB entry JSON.
-- `uniprot://help/search` – simple usage guide for `search_uniprot`.
+Access static or dynamic data through URI patterns:
+
+| URI | Description |
+|-----|-------------|
+| `uniprot://uniprotkb/{accession}` | Raw UniProtKB entry JSON for any accession |
+| `uniprot://help/search` | Documentation for search query syntax |
 
 ### Tools
 
-| Tool | Description |
-| --- | --- |
-| `fetch_entry(accession, fields=None)` | Fetch a UniProtKB entry and return a typed payload (`Entry`). Versioned entries require `fetch_entry_flatfile`. |
-| `get_sequence(accession)` | Fetch minimal sequence metadata (`Sequence`). |
-| `search_uniprot(query, size=10, reviewed_only=False, fields=None, sort=None, include_isoform=False)` | Search UniProtKB and return a list of hits (`SearchHit`). |
-| `map_ids(from_db, to_db, ids)` | Submit/poll UniProt ID mapping jobs with progress reporting (`MappingResult`). |
-| `fetch_entry_flatfile(accession, version, format="txt")` | Return a historical flatfile (txt or fasta) for a UniProt entry version. |
+Execute actions and retrieve typed data:
+
+| Tool | Parameters | Returns | Description |
+|------|-----------|---------|-------------|
+| `fetch_entry` | `accession`, `fields?` | `Entry` | Fetch complete protein entry with all annotations |
+| `get_sequence` | `accession` | `Sequence` | Get protein sequence with length and metadata |
+| `search_uniprot` | `query`, `size`, `reviewed_only`, `fields?`, `sort?`, `include_isoform` | `SearchHit[]` | Full-text search with advanced filtering |
+| `map_ids` | `from_db`, `to_db`, `ids` | `MappingResult` | Convert identifiers between 200+ databases |
+| `fetch_entry_flatfile` | `accession`, `version`, `format` | `string` | Retrieve historical entry versions (txt/fasta) |
+
+**Progress tracking**: `map_ids` reports progress (0.0 → 1.0) for long-running jobs.
 
 ### Prompts
 
-- **Summarize Protein** – prompts an agent to summarise a UniProt accession,
-  optionally including organism, GO annotations, and notable features.
+Pre-built templates for common workflows:
 
-## Environment variables and CLI flags
+- **Summarize Protein**: Generate a structured summary from a UniProt accession, including organism, function, GO terms, and notable features.
+
+## 🔧 Configuration
+
+### Environment Variables
 
 | Variable | Default | Description |
-| --- | --- | --- |
-| `UNIPROT_ENABLE_FIELDS` | unset | When set, the server requests minimal field subsets from UniProt (reduces payload size). |
-| `MCP_HTTP_HOST` | `0.0.0.0` | Bind host for `uniprot-mcp-http` (can also use `--host`). |
-| `MCP_HTTP_PORT` | `8000` | Bind port for `uniprot-mcp-http` (or `--port`). |
-| `MCP_HTTP_LOG_LEVEL` | `info` | Log level for uvicorn (or `--log-level`). |
-| `MCP_HTTP_RELOAD` | `0` | Enable auto-reload for `uniprot-mcp-http` when set to `1/true` (or pass `--reload`). |
-| `UNIPROT_LOG_LEVEL` | `info` | Application log level (`debug`, `info`, `warning`, `error`). |
-| `UNIPROT_LOG_FORMAT` | `plain` | Log output format (`plain` or `json`). |
-| `UNIPROT_MAX_CONCURRENCY` | `8` | Maximum concurrent outbound UniProt requests. |
-| `MCP_CORS_ALLOW_ORIGINS` | `*` | Override CORS origins (comma-separated) for HTTP transport. |
-| `MCP_CORS_ALLOW_METHODS` | `GET,POST,DELETE` | Allowed methods for CORS preflight. |
-| `MCP_CORS_ALLOW_HEADERS` | `*` | Allowed request headers for CORS. |
+|----------|---------|-------------|
+| `UNIPROT_ENABLE_FIELDS` | unset | Request minimal field subsets to reduce payload size |
+| `UNIPROT_LOG_LEVEL` | `info` | Logging level: `debug`, `info`, `warning`, `error` |
+| `UNIPROT_LOG_FORMAT` | `plain` | Log format: `plain` or `json` |
+| `UNIPROT_MAX_CONCURRENCY` | `8` | Max concurrent UniProt API requests |
+| `MCP_HTTP_HOST` | `0.0.0.0` | HTTP server bind address |
+| `MCP_HTTP_PORT` | `8000` | HTTP server port |
+| `MCP_HTTP_LOG_LEVEL` | `info` | Uvicorn log level |
+| `MCP_HTTP_RELOAD` | `0` | Enable auto-reload: `1` or `true` |
+| `MCP_CORS_ALLOW_ORIGINS` | `*` | CORS allowed origins (comma-separated) |
+| `MCP_CORS_ALLOW_METHODS` | `GET,POST,DELETE` | CORS allowed methods |
+| `MCP_CORS_ALLOW_HEADERS` | `*` | CORS allowed headers |
 
-Every HTTP response includes `X-Request-Id`. Forward this header in client requests to correlate logs across transports.
-
-## Development
-
-The project is managed with [uv](https://docs.astral.sh/uv/).
+### CLI Flags
 
 ```bash
+# HTTP server flags
+uniprot-mcp-http --host 127.0.0.1 --port 9000 --log-level debug --reload
+```
+
+## 📖 Usage Examples
+
+### Fetching a Protein Entry
+
+```python
+# Using MCP client
+result = await session.call_tool("fetch_entry", {
+    "accession": "P12345"
+})
+
+# Returns structured Entry with:
+# - primaryAccession, protein names, organism
+# - sequence (length, mass, sequence string)
+# - features (domains, modifications, variants)
+# - GO annotations (biological process, molecular function, cellular component)
+# - cross-references to other databases
+```
+
+### Searching for Proteins
+
+```python
+# Search reviewed human proteins
+result = await session.call_tool("search_uniprot", {
+    "query": "kinase AND organism_id:9606",
+    "size": 50,
+    "reviewed_only": True,
+    "sort": "annotation_score"
+})
+
+# Returns list of SearchHit objects with accessions and scores
+```
+
+### Mapping Identifiers
+
+```python
+# Convert UniProt IDs to PDB structures
+result = await session.call_tool("map_ids", {
+    "from_db": "UniProtKB_AC-ID",
+    "to_db": "PDB",
+    "ids": ["P12345", "Q9Y6K9"]
+})
+
+# Returns MappingResult with successful and failed mappings
+```
+
+## 🛠️ Development
+
+### Prerequisites
+
+- Python 3.11 or 3.12
+- [uv](https://docs.astral.sh/uv/) (recommended) or pip
+
+### Setup
+
+```bash
+# Clone the repository
+git clone https://github.com/josefdc/Uniprot-MCP.git
+cd Uniprot-MCP
+
 # Install dependencies
 uv sync --group dev
 
-# Lint & format check
+# Install development tools
+uv tool install ruff
+uv tool install mypy
+```
+
+### Running Tests
+
+```bash
+# Run all tests with coverage
+uv run pytest --maxfail=1 --cov=uniprot_mcp --cov-report=term-missing
+
+# Run specific test file
+uv run pytest tests/unit/test_parsers.py -v
+
+# Run integration tests only
+uv run pytest tests/integration/ -v
+```
+
+### Code Quality
+
+```bash
+# Lint
 uv tool run ruff check .
-uv tool run ruff format --check .
+
+# Format
+uv tool run ruff format .
 
 # Type check
 uv tool run mypy src
 
-# Run tests (with coverage)
-uv run pytest --maxfail=1 --cov=uniprot_mcp --cov-report=term-missing
-
-# Launch stdio server for local inspection
-uv run uniprot-mcp
-
-# Launch HTTP server with auto-reload
-uv run python -m uvicorn uniprot_mcp.http_app:app --reload
+# Run all checks
+uv tool run ruff check . && \
+uv tool run ruff format --check . && \
+uv tool run mypy src && \
+uv run pytest
 ```
 
-## Publishing & MCP Registry
+### Local Development Server
 
-1. Build artifacts: `uv build`
-2. Publish to PyPI: `uv publish --token $PYPI_TOKEN`
-3. Prepare/validate `server.json` (see `docs/registry.md` for the schema link).
-4. Use [`mcp-publisher`](https://github.com/modelcontextprotocol/registry) to
-   publish the server metadata, optionally linking a remote HTTP deployment.
+```bash
+# Stdio server
+uv run uniprot-mcp
 
-## Support & Compatibility
+# HTTP server with auto-reload
+uv run python -m uvicorn uniprot_mcp.http_app:app --reload --host 127.0.0.1 --port 8000
+```
 
-- Python 3.11 and 3.12 are tested in CI.
-- External dependencies are pinned via `uv.lock`.
-- Issues and feature requests: [GitHub Issues](https://github.com/josefdc/Uniprot-MCP/issues)
 
-## License
+## 🏗️ Architecture
 
-Distributed under the MIT License. See `LICENSE` for details.
+```
+src/uniprot_mcp/
+├── adapters/           # UniProt REST API client and response parsers
+│   ├── uniprot_client.py  # HTTP client with retry logic
+│   └── parsers.py         # Transform UniProt JSON → Pydantic models
+├── models/
+│   └── domain.py       # Typed data models (Entry, Sequence, etc.)
+├── server.py           # MCP stdio server (FastMCP)
+├── http_app.py         # MCP HTTP server (Starlette + CORS)
+├── prompts.py          # MCP prompt templates
+└── obs.py              # Observability (logging, metrics)
+
+tests/
+├── unit/               # Unit tests for parsers, models, tools
+├── integration/        # End-to-end tests with VCR fixtures
+└── fixtures/           # Test data (UniProt JSON responses)
+```
+
+## 📦 Publishing
+
+This server is published to:
+- **PyPI**: [uniprot-mcp](https://pypi.org/project/uniprot-mcp/)
+- **MCP Registry**: [io.github.josefdc/uniprot-mcp](https://registry.modelcontextprotocol.io/servers/io.github.josefdc/uniprot-mcp)
+
+### Building and Publishing
+
+```bash
+# Build distribution packages
+uv build
+
+# Publish to PyPI (requires token)
+uv publish --token pypi-YOUR_TOKEN
+
+# Publish to MCP Registry (requires GitHub auth)
+mcp-publisher login github
+mcp-publisher publish
+```
+
+See [docs/registry.md](docs/registry.md) for detailed registry publishing instructions.
+
+## 🤝 Contributing
+
+Contributions are welcome! Please:
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Make your changes with tests
+4. Run quality checks: `uv tool run ruff check . && uv tool run mypy src && uv run pytest`
+5. Commit using [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, etc.)
+6. Push and open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 🙏 Acknowledgments
+
+- **UniProt Consortium**: For providing comprehensive, high-quality protein data through their REST API
+- **Anthropic**: For the Model Context Protocol specification and Python SDK
+- **Community**: For feedback, bug reports, and contributions
+
+## 🔗 Links
+
+- **Documentation**: [GitHub Repository](https://github.com/josefdc/Uniprot-MCP)
+- **UniProt API**: [REST API Documentation](https://www.uniprot.org/help/api)
+- **MCP Specification**: [Model Context Protocol](https://modelcontextprotocol.io/)
+- **Issues & Support**: [GitHub Issues](https://github.com/josefdc/Uniprot-MCP/issues)
+
+## ⚠️ Disclaimer
+
+This is an independent project and is not officially affiliated with or endorsed by the UniProt Consortium. Please review UniProt's [terms of use](https://www.uniprot.org/help/license) when using their data.
+
+---
+
+**Built with ❤️ for the bioinformatics and AI communities**

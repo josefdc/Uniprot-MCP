@@ -17,6 +17,9 @@ htmlcov/
 # Local tooling
 bin/
 
+# MCP Registry tokens (sensitive)
+.mcpregistry_*
+
 # Virtual environments
 .venv/
 .uv/
