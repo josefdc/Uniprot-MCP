@@ -58,9 +58,10 @@ register_prompts(mcp)
 
 
 def _validate_accession(accession: str) -> str:
-    if not ACCESSION_PATTERN.fullmatch(accession):
+    candidate = accession.strip().upper()
+    if not ACCESSION_PATTERN.fullmatch(candidate):
         raise ValueError(f"Invalid UniProt accession: {accession}")
-    return accession
+    return candidate
 
 
 async def _load_entry(
@@ -69,9 +70,9 @@ async def _load_entry(
     fields: Iterable[str] | None = None,
     version: str | None = None,
 ) -> dict[str, Any]:
-    _validate_accession(accession)
+    normalized = _validate_accession(accession)
     async with new_client() as client:
-        payload = await fetch_entry_json(client, accession, fields=fields, version=version)
+        payload = await fetch_entry_json(client, normalized, fields=fields, version=version)
     return cast(dict[str, Any], payload)
 
 
@@ -109,10 +110,11 @@ async def fetch_entry(
 ) -> Entry:
     """Return a structured UniProt entry."""
 
-    payload = await _load_entry(accession, fields=fields, version=version)
+    normalized = _validate_accession(accession)
+    payload = await _load_entry(normalized, fields=fields, version=version)
     if not payload:
         return Entry(
-            accession=accession,
+            accession=normalized,
             reviewed=False,
             gene_symbols=[],
             features=[],
@@ -126,9 +128,9 @@ async def fetch_entry(
 async def get_sequence(accession: str) -> Sequence | None:
     """Return only the sequence metadata for an accession."""
 
-    _validate_accession(accession)
+    normalized = _validate_accession(accession)
     async with new_client() as client:
-        payload = await fetch_sequence_json(client, accession)
+        payload = await fetch_sequence_json(client, normalized)
     if not payload:
         return None
     return parse_sequence_from_entry(payload)

@@ -18,11 +18,16 @@ from tenacity import (
     retry,
     retry_if_exception,
     stop_after_attempt,
-    wait_random_exponential,
+    wait_exponential_jitter,
 )
 
 DEFAULT_BASE_URL = "https://rest.uniprot.org"
-DEFAULT_TIMEOUT = 20.0  # seconds
+DEFAULT_TIMEOUT = httpx.Timeout(
+    connect=5.0,
+    read=20.0,
+    write=20.0,
+    pool=5.0,
+)
 USER_AGENT = "uniprot-mcp/0.1"
 
 FIELDS_SEQUENCE_MIN = "accession,sequence"
@@ -53,7 +58,7 @@ def _before_sleep(retry_state: RetryCallState) -> None:
 def new_client(
     *,
     base_url: str = DEFAULT_BASE_URL,
-    timeout: float = DEFAULT_TIMEOUT,
+    timeout: httpx.Timeout | float = DEFAULT_TIMEOUT,
     headers: dict[str, str] | None = None,
 ) -> httpx.AsyncClient:
     """Return a configured AsyncClient for UniProt requests."""
@@ -69,6 +74,8 @@ def new_client(
         base_url=base_url,
         headers=merged_headers,
         timeout=timeout,
+        follow_redirects=True,
+        trust_env=True,
     )
 
 
@@ -81,7 +88,7 @@ def _ensure_dict(payload: Any) -> dict[str, Any]:
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_random_exponential(multiplier=0.6, max=6.0),
+    wait=wait_exponential_jitter(exp_base=2, max=6.0),
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -122,7 +129,7 @@ async def fetch_entry_json(
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_random_exponential(multiplier=0.6, max=6.0),
+    wait=wait_exponential_jitter(exp_base=2, max=6.0),
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -149,7 +156,7 @@ async def fetch_sequence_json(client: httpx.AsyncClient, accession: str) -> dict
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_random_exponential(multiplier=0.6, max=6.0),
+    wait=wait_exponential_jitter(exp_base=2, max=6.0),
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -200,7 +207,7 @@ async def search_json(
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_random_exponential(multiplier=0.6, max=6.0),
+    wait=wait_exponential_jitter(exp_base=2, max=6.0),
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -240,7 +247,7 @@ async def start_id_mapping(
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_random_exponential(multiplier=0.6, max=6.0),
+    wait=wait_exponential_jitter(exp_base=2, max=6.0),
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -262,7 +269,7 @@ async def get_mapping_status(client: httpx.AsyncClient, job_id: str) -> dict[str
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_random_exponential(multiplier=0.6, max=6.0),
+    wait=wait_exponential_jitter(exp_base=2, max=6.0),
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )

@@ -8,6 +8,7 @@ the bind host/port without changing the invocation:
 * ``MCP_HTTP_HOST`` (default: ``0.0.0.0``)
 * ``MCP_HTTP_PORT`` (default: ``8000``)
 * ``MCP_HTTP_LOG_LEVEL`` (default: ``info``)
+* ``MCP_HTTP_RELOAD`` (default: ``0`` disables auto-reload)
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import uvicorn
 DEFAULT_HOST: Final[str] = os.getenv("MCP_HTTP_HOST", "0.0.0.0")
 DEFAULT_PORT: Final[int] = int(os.getenv("MCP_HTTP_PORT", "8000"))
 DEFAULT_LOG_LEVEL: Final[str] = os.getenv("MCP_HTTP_LOG_LEVEL", "info")
+DEFAULT_RELOAD: Final[bool] = os.getenv("MCP_HTTP_RELOAD", "").lower() in {"1", "true", "yes"}
 
 
 def run_http() -> None:
@@ -39,6 +41,12 @@ def run_http() -> None:
         default=DEFAULT_LOG_LEVEL,
         help="Uvicorn log level (debug, info, warning, error)",
     )
+    parser.add_argument(
+        "--reload",
+        action="store_true",
+        default=DEFAULT_RELOAD,
+        help="Enable auto-reload on code changes (development only)",
+    )
     args = parser.parse_args()
 
     uvicorn.run(
@@ -46,6 +54,7 @@ def run_http() -> None:
         host=args.host,
         port=args.port,
         log_level=args.log_level,
+        reload=args.reload,
     )
 
 

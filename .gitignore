@@ -1,13 +1,25 @@
 # Python-generated files
 __pycache__/
-*.py[oc]
+*.py[cod]
+*.so
+*.dylib
 build/
 dist/
 wheels/
-*.egg-info
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
 
 # Local tooling
 bin/
 
 # Virtual environments
-.venv
+.venv/
+.uv/
+venv/
+ENV/
+env/

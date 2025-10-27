@@ -11,6 +11,7 @@ async def test_fetch_entry_tool_uses_parser(monkeypatch, load_fixture):
     payload = load_fixture("entry_reviewed.json")
 
     async def fake_load(accession: str, **_kwargs):  # pragma: no cover - trivial
+        assert accession == "P12345"
         return payload
 
     monkeypatch.setattr(server, "_load_entry", fake_load)
@@ -28,9 +29,9 @@ async def test_fetch_entry_missing_returns_stub(monkeypatch):
 
     monkeypatch.setattr(server, "_load_entry", fake_load)
 
-    entry = await server.fetch_entry("UNKNOWN")
+    entry = await server.fetch_entry("P12345")
 
-    assert entry.accession == "UNKNOWN"
+    assert entry.accession == "P12345"
     assert entry.reviewed is False
 
 
@@ -49,6 +50,19 @@ async def test_fetch_entry_respects_optional_arguments(monkeypatch, load_fixture
 
     assert observed["fields"] == ["accession"]
     assert observed["version"] == "last"
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_normalizes_input(monkeypatch):
+    async def fake_load(accession: str, **_kwargs):
+        assert accession == "P12345"
+        return {}
+
+    monkeypatch.setattr(server, "_load_entry", fake_load)
+
+    entry = await server.fetch_entry(" p12345 ")
+
+    assert entry.accession == "P12345"
 
 
 @pytest.mark.asyncio
@@ -94,6 +108,39 @@ async def test_search_uniprot_tool(monkeypatch, load_fixture):
 
     assert len(hits) == 2
     assert hits[0].accession == "P12345"
+
+
+@pytest.mark.asyncio
+async def test_search_uniprot_uses_light_fields_when_env(monkeypatch, load_fixture):
+    payload = load_fixture("search_results.json")
+    monkeypatch.setenv("UNIPROT_ENABLE_FIELDS", "1")
+
+    class DummyClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    async def fake_search_json(
+        _client,
+        *,
+        query: str,
+        size: int,
+        reviewed_only: bool,
+        fields=None,
+        sort=None,
+        include_isoform=None,
+    ):
+        assert fields == [server.FIELDS_SEARCH_LIGHT]
+        return payload
+
+    monkeypatch.setattr(server, "new_client", lambda: DummyClient())
+    monkeypatch.setattr(server, "search_json", fake_search_json)
+
+    hits = await server.search_uniprot("kinase")
+
+    assert len(hits) == 2
 
 
 @pytest.mark.asyncio
@@ -153,3 +200,25 @@ async def test_map_ids_failure_status(monkeypatch):
 async def test_get_sequence_invalid_accession():
     with pytest.raises(ValueError):
         await server.get_sequence("invalid")
+
+
+@pytest.mark.asyncio
+async def test_get_sequence_normalizes_accession(monkeypatch):
+    class DummyClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    async def fake_fetch_sequence_json(_client, accession: str):
+        assert accession == "P12345"
+        return {"sequence": {"value": "AA", "length": 2}}
+
+    monkeypatch.setattr(server, "new_client", lambda: DummyClient())
+    monkeypatch.setattr(server, "fetch_sequence_json", fake_fetch_sequence_json)
+
+    sequence = await server.get_sequence("p12345")
+
+    assert sequence is not None
+    assert sequence.length == 2

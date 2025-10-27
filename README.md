@@ -75,6 +75,7 @@ server is configured with permissive CORS defaults.
 | `MCP_HTTP_HOST` | `0.0.0.0` | Bind host for `uniprot-mcp-http` (can also use `--host`). |
 | `MCP_HTTP_PORT` | `8000` | Bind port for `uniprot-mcp-http` (or `--port`). |
 | `MCP_HTTP_LOG_LEVEL` | `info` | Log level for uvicorn (or `--log-level`). |
+| `MCP_HTTP_RELOAD` | `0` | Enable auto-reload for `uniprot-mcp-http` when set to `1/true` (or pass `--reload`). |
 | `MCP_CORS_ALLOW_ORIGINS` | `*` | Override CORS origins (comma-separated) for HTTP transport. |
 | `MCP_CORS_ALLOW_METHODS` | `GET,POST,DELETE` | Allowed methods for CORS preflight. |
 | `MCP_CORS_ALLOW_HEADERS` | `*` | Allowed request headers for CORS. |
@@ -85,7 +86,7 @@ The project is managed with [uv](https://docs.astral.sh/uv/).
 
 ```bash
 # Install dependencies
-uv sync --all-extras
+uv sync --group dev
 
 # Lint & format check
 uv tool run ruff check .

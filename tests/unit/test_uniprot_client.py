@@ -10,6 +10,16 @@ from uniprot_mcp.adapters.uniprot_client import FIELDS_SEQUENCE_MIN, UniProtClie
 
 
 @pytest.mark.asyncio
+async def test_new_client_enables_redirects_and_trust_env():
+    async with uniprot_client.new_client() as client:
+        assert client.follow_redirects is True
+        assert client.trust_env is True
+        timeout = client.timeout
+        assert isinstance(timeout, httpx.Timeout)
+        assert timeout.read == 20.0
+
+
+@pytest.mark.asyncio
 async def test_fetch_entry_json_returns_empty_on_404():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(404)
