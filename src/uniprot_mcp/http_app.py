@@ -16,15 +16,16 @@ from contextlib import asynccontextmanager
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 
+from uniprot_mcp.obs import AccessLogMiddleware, RequestIdMiddleware, configure_logging
 from uniprot_mcp.server import mcp
 
 HEALTH_PATH = "/healthz"
 MCP_MOUNT_PATH = "/mcp"
 DEFAULT_ALLOWED_METHODS = ["GET", "POST", "DELETE"]
-EXPOSED_HEADERS = ["Mcp-Session-Id"]
+EXPOSED_HEADERS = ["Mcp-Session-Id", "X-Request-Id"]
 
 
 def _parse_origins(value: str | None) -> list[str]:
@@ -44,6 +45,8 @@ def _cors_allow_headers() -> Iterable[str]:
 def _create_app() -> Starlette:
     """Create the Starlette application with CORS and health check."""
 
+    configure_logging()
+
     # Ensure the MCP ASGI app mounts cleanly under /mcp.
     mcp.settings.streamable_http_path = "/"
     mcp_app = mcp.streamable_http_app()
@@ -51,16 +54,35 @@ def _create_app() -> Starlette:
     async def health_check(_request: Request) -> JSONResponse:
         return JSONResponse({"status": "ok"})
 
+    metrics_route: Route | None = None
+    try:
+        import prometheus_client as prom  # type: ignore[import-not-found]
+
+        async def metrics(_request: Request) -> Response:
+            content = prom.generate_latest()
+            return Response(
+                content,
+                media_type="text/plain; version=0.0.4; charset=utf-8",
+            )
+
+        metrics_route = Route("/metrics", endpoint=metrics)
+    except Exception:  # pragma: no cover - optional dependency
+        metrics_route = None
+
     @asynccontextmanager
     async def lifespan(_app: Starlette) -> AsyncIterator[None]:
         async with mcp.session_manager.run():
             yield
 
+    routes = [
+        Route(HEALTH_PATH, endpoint=health_check),
+        Mount(MCP_MOUNT_PATH, app=mcp_app),
+    ]
+    if metrics_route is not None:
+        routes.append(metrics_route)
+
     starlette_app = Starlette(
-        routes=[
-            Route(HEALTH_PATH, endpoint=health_check),
-            Mount(MCP_MOUNT_PATH, app=mcp_app),
-        ],
+        routes=routes,
         lifespan=lifespan,
     )
 
@@ -79,6 +101,8 @@ def _create_app() -> Starlette:
         allow_headers=list(_cors_allow_headers()),
         expose_headers=EXPOSED_HEADERS,
     )
+    starlette_app.add_middleware(RequestIdMiddleware)
+    starlette_app.add_middleware(AccessLogMiddleware)
     return starlette_app
 
 

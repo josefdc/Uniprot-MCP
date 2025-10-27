@@ -11,7 +11,7 @@ uv sync
 or, if you prefer the explicit adds used in this repo:
 
 ```bash
-uv add "mcp[cli]" httpx pydantic tenacity starlette uvicorn
+uv add "mcp[cli]" httpx pydantic tenacity starlette uvicorn prometheus-client
 uv add --dev pytest pytest-asyncio pytest-cov anyio[trio] vcrpy
 uv tool install ruff
 uv tool install mypy
@@ -43,13 +43,17 @@ uv run uniprot-mcp-http --reload
 Endpoints:
 - Health check: `http://localhost:8000/healthz`
 - MCP stream: `http://localhost:8000/mcp`
+- Metrics: `http://localhost:8000/metrics`
 
 Environment knobs:
 - `MCP_CORS_ALLOW_ORIGINS="https://app.example.com,https://staging.example.com"`
 - `MCP_CORS_ALLOW_METHODS="GET,POST,DELETE"` (defaults shown)
 - `MCP_CORS_ALLOW_HEADERS` to restrict allowed request headers (defaults to `*`)
+- `UNIPROT_LOG_LEVEL=debug` for verbose application logging
+- `UNIPROT_LOG_FORMAT=json` for structured logs
+- `UNIPROT_MAX_CONCURRENCY=4` to throttle outbound UniProt requests
 
-The `CORSMiddleware` exposes `Mcp-Session-Id` so browser clients can resume sessions. Preflight OPTIONS requests and regular responses both include CORS headers.
+The `CORSMiddleware` exposes `Mcp-Session-Id` so browser clients can resume sessions. Preflight OPTIONS requests and regular responses both include CORS headers. All responses append `X-Request-ID`; send this header from clients to correlate logs.
 
 ## Lint, type-check, and test
 

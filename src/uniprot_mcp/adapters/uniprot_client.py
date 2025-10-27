@@ -8,8 +8,11 @@ be layered later without touching the rest of the server.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Iterable
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -18,22 +21,22 @@ from tenacity import (
     retry,
     retry_if_exception,
     stop_after_attempt,
-    wait_exponential_jitter,
+    wait_random_exponential,
 )
 
+from uniprot_mcp.obs import create_httpx_event_hooks
+
 DEFAULT_BASE_URL = "https://rest.uniprot.org"
-DEFAULT_TIMEOUT = httpx.Timeout(
-    connect=5.0,
-    read=20.0,
-    write=20.0,
-    pool=5.0,
-)
+DEFAULT_TIMEOUT = 20.0  # seconds
 USER_AGENT = "uniprot-mcp/0.1"
 
 FIELDS_SEQUENCE_MIN = "accession,sequence"
 FIELDS_SEARCH_LIGHT = "accession,protein_name,organism_name,entry_type"
 
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
+
+MAX_CONCURRENCY = max(1, int(os.getenv("UNIPROT_MAX_CONCURRENCY", "8")))
+_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENCY)
 
 
 class UniProtClientError(RuntimeError):
@@ -55,6 +58,41 @@ def _before_sleep(retry_state: RetryCallState) -> None:
     return
 
 
+def _parse_retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    value = value.strip()
+    if not value:
+        return None
+    if value.isdigit():
+        try:
+            return max(0.0, float(int(value)))
+        except ValueError:
+            return None
+    try:
+        parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        now = datetime.now(UTC)
+        return max(0.0, (parsed - now).total_seconds())
+    except (TypeError, ValueError):
+        return None
+
+
+_BACKOFF = wait_random_exponential(multiplier=0.6, max=6.0)
+
+
+def _wait_retry_after_or_exponential(retry_state: RetryCallState) -> float:
+    """Respect Retry-After headers on 429s, fall back to exponential jitter."""
+
+    exc = retry_state.outcome.exception() if retry_state.outcome else None
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+        retry_after = _parse_retry_after(exc.response.headers.get("Retry-After"))
+        if retry_after and retry_after > 0.0:
+            return float(min(retry_after, 30.0))
+    return float(_BACKOFF(retry_state))
+
+
 def new_client(
     *,
     base_url: str = DEFAULT_BASE_URL,
@@ -70,12 +108,18 @@ def new_client(
     if headers:
         merged_headers.update(headers)
 
+    if isinstance(timeout, (int, float)):
+        resolved_timeout = httpx.Timeout(connect=5.0, read=timeout, write=timeout, pool=5.0)
+    else:
+        resolved_timeout = timeout
+
     return httpx.AsyncClient(
         base_url=base_url,
         headers=merged_headers,
-        timeout=timeout,
+        timeout=resolved_timeout,
         follow_redirects=True,
         trust_env=True,
+        event_hooks=create_httpx_event_hooks(),
     )
 
 
@@ -88,7 +132,7 @@ def _ensure_dict(payload: Any) -> dict[str, Any]:
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_exponential_jitter(exp_base=2, max=6.0),
+    wait=_wait_retry_after_or_exponential,
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -107,10 +151,11 @@ async def fetch_entry_json(
     if version:
         params["version"] = version
 
-    response = await client.get(
-        f"/uniprotkb/{accession}",
-        params=params or None,
-    )
+    async with _SEMAPHORE:
+        response = await client.get(
+            f"/uniprotkb/{accession}",
+            params=params or None,
+        )
     if response.status_code == 404:
         return {}
     if response.status_code == 204:
@@ -129,7 +174,7 @@ async def fetch_entry_json(
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_exponential_jitter(exp_base=2, max=6.0),
+    wait=_wait_retry_after_or_exponential,
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -139,7 +184,8 @@ async def fetch_sequence_json(client: httpx.AsyncClient, accession: str) -> dict
     params = None
     if os.getenv("UNIPROT_ENABLE_FIELDS"):
         params = {"fields": FIELDS_SEQUENCE_MIN}
-    response = await client.get(f"/uniprotkb/{accession}", params=params)
+    async with _SEMAPHORE:
+        response = await client.get(f"/uniprotkb/{accession}", params=params)
     if response.status_code == 404:
         return {}
     if response.status_code >= 400:
@@ -156,7 +202,7 @@ async def fetch_sequence_json(client: httpx.AsyncClient, accession: str) -> dict
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_exponential_jitter(exp_base=2, max=6.0),
+    wait=_wait_retry_after_or_exponential,
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -189,10 +235,11 @@ async def search_json(
     if include_isoform is not None:
         params["includeIsoform"] = str(include_isoform).lower()
 
-    response = await client.get(
-        "/uniprotkb/search",
-        params=params,
-    )
+    async with _SEMAPHORE:
+        response = await client.get(
+            "/uniprotkb/search",
+            params=params,
+        )
     if response.status_code >= 400:
         if response.status_code in RETRYABLE_STATUS:
             response.raise_for_status()
@@ -207,7 +254,7 @@ async def search_json(
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_exponential_jitter(exp_base=2, max=6.0),
+    wait=_wait_retry_after_or_exponential,
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
@@ -220,14 +267,15 @@ async def start_id_mapping(
 ) -> str:
     """Submit an ID mapping job and return its job identifier."""
 
-    response = await client.post(
-        "/idmapping/run",
-        data={
-            "from": from_db,
-            "to": to_db,
-            "ids": ",".join(ids),
-        },
-    )
+    async with _SEMAPHORE:
+        response = await client.post(
+            "/idmapping/run",
+            data={
+                "from": from_db,
+                "to": to_db,
+                "ids": ",".join(ids),
+            },
+        )
     if response.status_code >= 400:
         if response.status_code in RETRYABLE_STATUS:
             response.raise_for_status()
@@ -247,14 +295,15 @@ async def start_id_mapping(
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_exponential_jitter(exp_base=2, max=6.0),
+    wait=_wait_retry_after_or_exponential,
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
 async def get_mapping_status(client: httpx.AsyncClient, job_id: str) -> dict[str, Any]:
     """Return the current status for a mapping job."""
 
-    response = await client.get(f"/idmapping/status/{job_id}")
+    async with _SEMAPHORE:
+        response = await client.get(f"/idmapping/status/{job_id}")
     if response.status_code >= 400:
         if response.status_code in RETRYABLE_STATUS:
             response.raise_for_status()
@@ -269,17 +318,18 @@ async def get_mapping_status(client: httpx.AsyncClient, job_id: str) -> dict[str
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
-    wait=wait_exponential_jitter(exp_base=2, max=6.0),
+    wait=_wait_retry_after_or_exponential,
     retry=retry_if_exception(_should_retry),
     before_sleep=_before_sleep,
 )
 async def get_mapping_results(client: httpx.AsyncClient, job_id: str) -> dict[str, Any]:
     """Return the mapping results for a completed job."""
 
-    response = await client.get(
-        f"/idmapping/results/{job_id}",
-        params={"format": "json"},
-    )
+    async with _SEMAPHORE:
+        response = await client.get(
+            f"/idmapping/results/{job_id}",
+            params={"format": "json"},
+        )
     if response.status_code >= 400:
         if response.status_code in RETRYABLE_STATUS:
             response.raise_for_status()

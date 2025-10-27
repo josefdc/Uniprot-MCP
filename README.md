@@ -45,6 +45,7 @@ uniprot-mcp-http --host 0.0.0.0 --port 8000
 The server exposes a health check at `/healthz` and the MCP endpoint at `/mcp`.
 Browser clients can read the `Mcp-Session-Id` response header because the
 server is configured with permissive CORS defaults.
+If `prometheus-client` is installed (included by default), metrics are served at `/metrics`.
 
 ## Available MCP primitives
 
@@ -76,9 +77,14 @@ server is configured with permissive CORS defaults.
 | `MCP_HTTP_PORT` | `8000` | Bind port for `uniprot-mcp-http` (or `--port`). |
 | `MCP_HTTP_LOG_LEVEL` | `info` | Log level for uvicorn (or `--log-level`). |
 | `MCP_HTTP_RELOAD` | `0` | Enable auto-reload for `uniprot-mcp-http` when set to `1/true` (or pass `--reload`). |
+| `UNIPROT_LOG_LEVEL` | `info` | Application log level (`debug`, `info`, `warning`, `error`). |
+| `UNIPROT_LOG_FORMAT` | `plain` | Log output format (`plain` or `json`). |
+| `UNIPROT_MAX_CONCURRENCY` | `8` | Maximum concurrent outbound UniProt requests. |
 | `MCP_CORS_ALLOW_ORIGINS` | `*` | Override CORS origins (comma-separated) for HTTP transport. |
 | `MCP_CORS_ALLOW_METHODS` | `GET,POST,DELETE` | Allowed methods for CORS preflight. |
 | `MCP_CORS_ALLOW_HEADERS` | `*` | Allowed request headers for CORS. |
+
+Every HTTP response includes `X-Request-Id`. Forward this header in client requests to correlate logs across transports.
 
 ## Development
 

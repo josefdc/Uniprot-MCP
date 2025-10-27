@@ -25,6 +25,7 @@ dependencies = [
     "starlette>=0.48.0",
     "tenacity>=9.1.2",
     "uvicorn>=0.38.0",
+    "prometheus-client>=0.20.0",
 ]
 
 [project.urls]
