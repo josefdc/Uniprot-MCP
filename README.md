@@ -263,6 +263,12 @@ See [docs/registry.md](docs/registry.md) for detailed registry publishing instru
 
 Contributions are welcome! Please:
 
+1. Read our [Contributing Guidelines](CONTRIBUTING.md)
+2. Follow our [Code of Conduct](CODE_OF_CONDUCT.md)
+3. Check the [Security Policy](SECURITY.md) for vulnerability reporting
+4. Review the [Changelog](CHANGELOG.md) for recent changes
+
+Quick start for contributors:
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
 3. Make your changes with tests

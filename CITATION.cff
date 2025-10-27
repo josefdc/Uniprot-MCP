@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "UniProt MCP Server"
+abstract: "A Model Context Protocol server providing seamless access to UniProtKB protein data for LLM agents"
+authors:
+  - family-names: "Duarte"
+    given-names: "Jose"
+    email: josepipe0909@gmail.com
+    alias: josefdc
+repository-code: "https://github.com/josefdc/Uniprot-MCP"
+url: "https://github.com/josefdc/Uniprot-MCP"
+license: MIT
+keywords:
+  - model-context-protocol
+  - mcp
+  - uniprot
+  - bioinformatics
+  - protein-data
+  - llm
+  - ai-agent
+version: 0.1.0
+date-released: "2025-10-27"

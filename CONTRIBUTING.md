@@ -206,9 +206,11 @@ Include:
 
 ## Getting Help
 
-- **Documentation**: Check README and RUNNING.md
+- **Documentation**: Check README and docs/
 - **Issues**: Search existing issues before creating new ones
 - **Discussions**: Use GitHub Discussions for questions
+- **Code of Conduct**: All interactions must follow our [Code of Conduct](CODE_OF_CONDUCT.md)
+- **Security**: Report vulnerabilities via our [Security Policy](SECURITY.md)
 
 ## License
 
