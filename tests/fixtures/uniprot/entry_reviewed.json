@@ -1,0 +1,52 @@
+{
+  "primaryAccession": "P12345",
+  "uniProtkbId": "PROT_HUMAN",
+  "entryType": "Swiss-Prot",
+  "organism": {
+    "scientificName": "Homo sapiens",
+    "taxonId": 9606
+  },
+  "proteinDescription": {
+    "recommendedName": {
+      "fullName": {
+        "value": "Tumor protein p53"
+      }
+    }
+  },
+  "sequence": {
+    "value": "MEEPQSDPSV",
+    "length": 10,
+    "molWeight": 11023,
+    "crc64": "1234567890ABCDEF"
+  },
+  "genes": [
+    {
+      "geneName": {"value": "TP53"},
+      "synonyms": [{"value": "P53"}]
+    }
+  ],
+  "features": [
+    {
+      "type": "CHAIN",
+      "location": {
+        "start": {"value": 1},
+        "end": {"value": 393}
+      },
+      "description": "Cellular tumor antigen p53",
+      "evidences": [{"code": "ECO:0000269"}]
+    }
+  ],
+  "goTerms": [
+    {"id": "GO:0003677", "term": "DNA binding", "aspect": "molecular function"},
+    {"id": "GO:0005634", "term": "Nucleus", "aspect": "cellular component"}
+  ],
+  "uniProtKBCrossReferences": [
+    {
+      "database": "Ensembl",
+      "id": "ENSP00000269305",
+      "properties": {
+        "url": "https://ensembl.org/ENSP00000269305"
+      }
+    }
+  ]
+}

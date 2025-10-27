@@ -1,0 +1,20 @@
+{
+  "results": [
+    {
+      "primaryAccession": "P12345",
+      "uniProtkbId": "PROT_HUMAN",
+      "entryType": "Swiss-Prot",
+      "proteinDescription": {
+        "recommendedName": {
+          "fullName": {"value": "Tumor protein p53"}
+        }
+      },
+      "organism": {"scientificName": "Homo sapiens"}
+    },
+    {
+      "primaryAccession": "Q00000",
+      "entryType": "TrEMBL",
+      "organism": {"scientificName": "Mus musculus"}
+    }
+  ]
+}

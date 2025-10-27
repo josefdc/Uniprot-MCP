@@ -1,0 +1,8 @@
+{
+  "results": [
+    {"from": "P12345", "to": "ENSP00000269305"},
+    {"from": "P12345", "to": "ENSP00000456789"},
+    {"from": "Q00000", "to": "ENSMUSP000000"}
+  ],
+  "failedIds": ["NO_MATCH"]
+}

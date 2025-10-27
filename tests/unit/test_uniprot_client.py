@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+
+from uniprot_mcp.adapters import uniprot_client
+from uniprot_mcp.adapters.uniprot_client import UniProtClientError
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_json_returns_empty_on_404():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url=uniprot_client.DEFAULT_BASE_URL,
+    ) as client:
+        payload = await uniprot_client.fetch_entry_json(client, "NOPE")
+
+    assert payload == {}
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_json_retries_then_succeeds():
+    attempts = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "retry" in request.url.path and attempts["count"] == 0:
+            attempts["count"] += 1
+            return httpx.Response(500)
+        return httpx.Response(200, json={"primaryAccession": "retry"})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url=uniprot_client.DEFAULT_BASE_URL,
+    ) as client:
+        payload = await uniprot_client.fetch_entry_json(client, "retry")
+
+    assert payload["primaryAccession"] == "retry"
+    assert attempts["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_json_raises_on_unexpected_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400)
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        with pytest.raises(UniProtClientError):
+            await uniprot_client.fetch_entry_json(client, "bad")
+
+
+@pytest.mark.asyncio
+async def test_start_id_mapping_extracts_job_id():
+    responses: dict[str, Any] = {
+        "/idmapping/run": httpx.Response(200, json={"jobId": "abc123"})
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return responses[request.url.path]
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        job_id = await uniprot_client.start_id_mapping(
+            client, from_db="UniProtKB_AC-ID", to_db="Ensembl", ids=["P12345"]
+        )
+
+    assert job_id == "abc123"
+
+
+@pytest.mark.asyncio
+async def test_get_mapping_results_returns_dict():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/idmapping/results"):
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        status = await uniprot_client.get_mapping_status(client, "job")
+        results = await uniprot_client.get_mapping_results(client, "job")
+
+    assert status == {}
+    assert results == {"results": []}
+
+
+@pytest.mark.asyncio
+async def test_fetch_entry_json_accepts_fields_and_version():
+    observed: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.update(request.url.params)
+        return httpx.Response(200, json={"primaryAccession": "P12345"})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        await uniprot_client.fetch_entry_json(
+            client,
+            "P12345",
+            fields=["accession", "sequence"],
+            version="last",
+        )
+
+    assert observed["fields"] == "accession,sequence"
+    assert observed["version"] == "last"
+
+
+@pytest.mark.asyncio
+async def test_search_json_supports_optional_parameters():
+    observed: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.update(request.url.params)
+        return httpx.Response(200, json={"results": []})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        await uniprot_client.search_json(
+            client,
+            query="kinase",
+            size=25,
+            reviewed_only=True,
+            fields=["accession"],
+            sort="accession desc",
+            include_isoform=True,
+        )
+
+    assert observed["fields"] == "accession"
+    assert observed["sort"] == "accession desc"
+    assert observed["includeIsoform"] == "true"
+    assert "reviewed:true" in observed["query"]
