@@ -8,6 +8,7 @@ be layered later without touching the rest of the server.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from typing import Any
 
@@ -23,6 +24,9 @@ from tenacity import (
 DEFAULT_BASE_URL = "https://rest.uniprot.org"
 DEFAULT_TIMEOUT = 20.0  # seconds
 USER_AGENT = "uniprot-mcp/0.1"
+
+FIELDS_SEQUENCE_MIN = "accession,sequence"
+FIELDS_SEARCH_LIGHT = "accession,protein_name,organism_name,entry_type"
 
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 
@@ -74,6 +78,12 @@ def _ensure_dict(payload: Any) -> dict[str, Any]:
     raise UniProtClientError("UniProt response did not contain a JSON object.")
 
 
+def _apply_fields(value: Iterable[str] | None, env_toggle: str) -> Iterable[str] | None:
+    if os.getenv(env_toggle):
+        return None
+    return value
+
+
 @retry(  # type: ignore[misc]
     reraise=True,
     stop=stop_after_attempt(4),
@@ -90,19 +100,39 @@ async def fetch_entry_json(
 ) -> dict[str, Any]:
     """Return the UniProt entry payload for the provided accession."""
 
-    params: dict[str, Any] = {"format": "json"}
-    if fields:
-        params["fields"] = ",".join(fields)
+    params: dict[str, Any] = {}
+    effective_fields = _apply_fields(fields, "UNIPROT_DISABLE_FIELDS")
+    if effective_fields:
+        params["fields"] = ",".join(effective_fields)
     if version:
         params["version"] = version
 
     response = await client.get(
         f"/uniprotkb/{accession}",
-        params=params,
+        params=params or None,
     )
     if response.status_code == 404:
         return {}
     if response.status_code == 204:
+        return {}
+    if response.status_code >= 400:
+        if response.status_code in RETRYABLE_STATUS:
+            response.raise_for_status()
+        else:
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                raise UniProtClientError(str(exc)) from exc
+    return _ensure_dict(response.json())
+
+
+async def fetch_sequence_json(client: httpx.AsyncClient, accession: str) -> dict[str, Any]:
+    """Fetch only the minimal fields required for sequence metadata."""
+
+    fields = _apply_fields([FIELDS_SEQUENCE_MIN], "UNIPROT_DISABLE_FIELDS")
+    params = {"fields": ",".join(fields)} if fields else None
+    response = await client.get(f"/uniprotkb/{accession}", params=params)
+    if response.status_code == 404:
         return {}
     if response.status_code >= 400:
         if response.status_code in RETRYABLE_STATUS:
@@ -138,13 +168,15 @@ async def search_json(
     if reviewed_only and "reviewed:" not in query.lower():
         actual_query = f"({query}) AND reviewed:true"
 
+    bounded_size = max(1, min(size, 500))
+
     params: dict[str, Any] = {
         "query": actual_query,
-        "format": "json",
-        "size": size,
+        "size": bounded_size,
     }
-    if fields:
-        params["fields"] = ",".join(fields)
+    effective_fields = _apply_fields(fields, "UNIPROT_DISABLE_FIELDS")
+    if effective_fields:
+        params["fields"] = ",".join(effective_fields)
     if sort:
         params["sort"] = sort
     if include_isoform is not None:

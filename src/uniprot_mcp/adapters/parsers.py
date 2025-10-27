@@ -99,8 +99,16 @@ def _extract_sequence(entry: dict[str, Any]) -> Sequence | None:
     return Sequence(
         length=int(length),
         value=value,
-        mol_weight=raw_sequence.get("molWeight") or raw_sequence.get("molecularWeight"),
-        crc64=raw_sequence.get("crc64") or raw_sequence.get("crc64Checksum"),
+        mol_weight=(
+            raw_sequence.get("mass")
+            or raw_sequence.get("molWeight")
+            or raw_sequence.get("molecularWeight")
+        ),
+        crc64=(
+            raw_sequence.get("checksum")
+            or raw_sequence.get("crc64")
+            or raw_sequence.get("crc64Checksum")
+        ),
     )
 
 
@@ -152,8 +160,9 @@ def _extract_go(entry: dict[str, Any]) -> list[GOAnnotation]:
     return go_terms
 
 
-def _extract_xrefs(entry: dict[str, Any]) -> list[XRef]:
+def _extract_xrefs(entry: dict[str, Any]) -> tuple[list[XRef], list[GOAnnotation]]:
     xrefs: list[XRef] = []
+    go_terms: list[GOAnnotation] = []
     for xref in entry.get("uniProtKBCrossReferences") or []:
         if not isinstance(xref, dict):
             continue
@@ -161,13 +170,32 @@ def _extract_xrefs(entry: dict[str, Any]) -> list[XRef]:
         identifier = xref.get("id") or xref.get("identifier")
         if not db or not identifier:
             continue
+
         properties = xref.get("properties") or {}
         if isinstance(properties, dict):
             url = properties.get("url")
         else:
             url = None
+
+        if str(db).upper() == "GO":
+            term_name = None
+            aspect_token = None
+            if isinstance(properties, dict):
+                term_name = properties.get("term") or properties.get("label")
+                aspect_token = properties.get("aspect") or properties.get("category")
+            aspect = _clean_go_aspect(aspect_token)
+            if aspect:
+                go_terms.append(
+                    GOAnnotation(
+                        aspect=aspect if aspect in {"BP", "MF", "CC"} else "BP",
+                        term=str(term_name or identifier),
+                        id=str(identifier),
+                    )
+                )
+            continue
+
         xrefs.append(XRef(db=str(db), id=str(identifier), url=url))
-    return xrefs
+    return xrefs, go_terms
 
 
 def _to_int_or_none(value: Any) -> int | None:
@@ -185,10 +213,13 @@ def parse_entry(js: dict[str, Any]) -> Entry:
     if not accession:
         raise ValueError("UniProt entry payload missing primary accession.")
 
+    entry_type = js.get("entryType") or ""
+    xrefs, go_terms = _extract_xrefs(js)
+
     entry = Entry(
         accession=str(accession),
         id=js.get("uniProtkbId") or js.get("id"),
-        reviewed=(js.get("entryType") == "Swiss-Prot"),
+        reviewed=entry_type.startswith("UniProtKB reviewed"),
         protein_name=_extract_protein_name(js),
         gene_symbols=_extract_gene_symbols(js),
         organism=(js.get("organism") or {}).get("scientificName")
@@ -199,8 +230,8 @@ def parse_entry(js: dict[str, Any]) -> Entry:
         else None,
         sequence=_extract_sequence(js),
         features=_extract_features(js),
-        go=_extract_go(js),
-        xrefs=_extract_xrefs(js),
+        go=_extract_go(js) or go_terms,
+        xrefs=xrefs,
         raw_payload=js,
     )
     return entry
@@ -228,11 +259,12 @@ def parse_search_hits(js: dict[str, Any]) -> list[SearchHit]:
             if isinstance(organism_block, dict)
             else None
         )
+        entry_type = result.get("entryType") or ""
         hits.append(
             SearchHit(
                 accession=str(accession),
                 id=result.get("uniProtkbId") or result.get("id"),
-                reviewed=(result.get("entryType") == "Swiss-Prot"),
+                reviewed=str(entry_type).startswith("UniProtKB reviewed"),
                 protein_name=_extract_protein_name(result),
                 organism=organism_name,
             )

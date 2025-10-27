@@ -32,6 +32,24 @@ Tool highlights (from the UniProt OpenAPI contract):
 - `fetch_entry(accession, fields=None, version=None)` supports optional field selection and historical versions.
 - `get_sequence` asks UniProt only for sequence fields to reduce payload size.
 - `search_uniprot(query, size<=500, reviewed_only=False, fields=None, sort=None, include_isoform=False)` mirrors the REST query parameters, including `includeIsoform` and server-side sorting.
+- Set `UNIPROT_DISABLE_FIELDS=1` to disable UniProt field minimization if the API schema changes or for debugging.
+
+## Streamable HTTP server
+
+```bash
+uv run python -m uvicorn uniprot_mcp.http_app:app --reload
+```
+
+Endpoints:
+- Health check: `http://localhost:8000/healthz`
+- MCP stream: `http://localhost:8000/mcp`
+
+Environment knobs:
+- `MCP_CORS_ALLOW_ORIGINS="https://app.example.com,https://staging.example.com"`
+- `MCP_CORS_ALLOW_METHODS="GET,POST,DELETE"` (defaults shown)
+- `MCP_CORS_ALLOW_HEADERS` to restrict allowed request headers (defaults to `*`)
+
+The `CORSMiddleware` exposes `Mcp-Session-Id` so browser clients can resume sessions. Preflight OPTIONS requests and regular responses both include CORS headers.
 
 ## Lint, type-check, and test
 

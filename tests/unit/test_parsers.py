@@ -14,6 +14,13 @@ def test_parse_entry(load_fixture, fixture_name: str):
 
     assert isinstance(entry, Entry)
     assert entry.accession == entry_payload["primaryAccession"]
+    if fixture_name == "entry_reviewed.json":
+        assert entry.reviewed is True
+        assert entry.sequence and entry.sequence.mol_weight == 11023
+        assert entry.go and entry.go[0].id == "GO:0003677"
+        assert entry.xrefs and entry.xrefs[0].db == "Ensembl"
+    else:
+        assert entry.reviewed is False
 
 
 def test_parse_sequence_from_entry(load_fixture):
@@ -23,6 +30,7 @@ def test_parse_sequence_from_entry(load_fixture):
 
     assert isinstance(sequence, Sequence)
     assert sequence.length == 10
+    assert sequence.crc64 == "1234567890ABCDEF"
 
 
 def test_parse_search_hits(load_fixture):
@@ -34,6 +42,7 @@ def test_parse_search_hits(load_fixture):
     assert len(hits) == 2
     assert all(isinstance(hit, SearchHit) for hit in hits)
     assert hits[0].reviewed is True
+    assert hits[1].reviewed is False
 
 
 def test_parse_mapping_result(load_fixture):

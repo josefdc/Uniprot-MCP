@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from uniprot_mcp.adapters import uniprot_client
-from uniprot_mcp.adapters.uniprot_client import UniProtClientError
+from uniprot_mcp.adapters.uniprot_client import FIELDS_SEQUENCE_MIN, UniProtClientError
 
 
 @pytest.mark.asyncio
@@ -24,7 +24,7 @@ async def test_fetch_entry_json_returns_empty_on_404():
 
 
 @pytest.mark.asyncio
-async def test_fetch_entry_json_retries_then_succeeds():
+async def test_fetch_entry_json_retries_then_succeeds(monkeypatch):
     attempts = {"count": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -32,6 +32,8 @@ async def test_fetch_entry_json_retries_then_succeeds():
             attempts["count"] += 1
             return httpx.Response(500)
         return httpx.Response(200, json={"primaryAccession": "retry"})
+
+    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler),
@@ -92,12 +94,14 @@ async def test_get_mapping_results_returns_dict():
 
 
 @pytest.mark.asyncio
-async def test_fetch_entry_json_accepts_fields_and_version():
+async def test_fetch_entry_json_accepts_fields_and_version(monkeypatch):
     observed: dict[str, Any] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         observed.update(request.url.params)
         return httpx.Response(200, json={"primaryAccession": "P12345"})
+
+    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
@@ -114,12 +118,14 @@ async def test_fetch_entry_json_accepts_fields_and_version():
 
 
 @pytest.mark.asyncio
-async def test_search_json_supports_optional_parameters():
+async def test_search_json_supports_optional_parameters(monkeypatch):
     observed: dict[str, Any] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         observed.update(request.url.params)
         return httpx.Response(200, json={"results": []})
+
+    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
@@ -138,3 +144,39 @@ async def test_search_json_supports_optional_parameters():
     assert observed["sort"] == "accession desc"
     assert observed["includeIsoform"] == "true"
     assert "reviewed:true" in observed["query"]
+    assert int(observed["size"]) == 25
+
+
+@pytest.mark.asyncio
+async def test_search_json_clamps_size(monkeypatch):
+    observed: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.update(request.url.params)
+        return httpx.Response(200, json={"results": []})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        await uniprot_client.search_json(client, query="kinase", size=999)
+
+    assert int(observed["size"]) == 500
+
+
+@pytest.mark.asyncio
+async def test_fetch_sequence_json_uses_minimal_fields(monkeypatch):
+    observed: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.update(request.url.params)
+        return httpx.Response(200, json={"sequence": {"value": "AA", "length": 2}})
+
+    monkeypatch.delenv("UNIPROT_DISABLE_FIELDS", raising=False)
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url=uniprot_client.DEFAULT_BASE_URL
+    ) as client:
+        payload = await uniprot_client.fetch_sequence_json(client, "P12345")
+
+    assert payload["sequence"]["value"] == "AA"
+    assert observed["fields"] == FIELDS_SEQUENCE_MIN

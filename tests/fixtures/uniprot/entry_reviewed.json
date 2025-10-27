@@ -1,7 +1,7 @@
 {
   "primaryAccession": "P12345",
   "uniProtkbId": "PROT_HUMAN",
-  "entryType": "Swiss-Prot",
+  "entryType": "UniProtKB reviewed (Swiss-Prot)",
   "organism": {
     "scientificName": "Homo sapiens",
     "taxonId": 9606
@@ -16,8 +16,9 @@
   "sequence": {
     "value": "MEEPQSDPSV",
     "length": 10,
-    "molWeight": 11023,
-    "crc64": "1234567890ABCDEF"
+    "mass": 11023,
+    "crc64": "1234567890ABCDEF",
+    "checksum": "1234567890ABCDEF"
   },
   "genes": [
     {
@@ -46,6 +47,14 @@
       "id": "ENSP00000269305",
       "properties": {
         "url": "https://ensembl.org/ENSP00000269305"
+      }
+    },
+    {
+      "database": "GO",
+      "id": "GO:0003677",
+      "properties": {
+        "term": "DNA binding",
+        "aspect": "molecular function"
       }
     }
   ]

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import Iterable
 from typing import Any, cast
@@ -23,8 +24,10 @@ from uniprot_mcp.adapters.parsers import (
     parse_sequence_from_entry,
 )
 from uniprot_mcp.adapters.uniprot_client import (
+    FIELDS_SEARCH_LIGHT,
     UniProtClientError,
     fetch_entry_json,
+    fetch_sequence_json,
     get_mapping_results,
     get_mapping_status,
     new_client,
@@ -119,7 +122,8 @@ async def fetch_entry(accession: str) -> Entry:
 async def get_sequence(accession: str) -> Sequence | None:
     """Return only the sequence metadata for an accession."""
 
-    payload = await _load_entry(accession, fields=["sequence"])
+    async with new_client() as client:
+        payload = await fetch_sequence_json(client, accession)
     if not payload:
         return None
     return parse_sequence_from_entry(payload)
@@ -137,13 +141,16 @@ async def search_uniprot(
     """Search UniProtKB and return curated hits."""
 
     size = max(1, min(size, 500))
+    effective_fields = fields
+    if not os.getenv("UNIPROT_DISABLE_FIELDS") and fields is None:
+        effective_fields = [FIELDS_SEARCH_LIGHT]
     async with new_client() as client:
         payload = await search_json(
             client,
             query=query,
             size=size,
             reviewed_only=reviewed_only,
-            fields=fields,
+            fields=effective_fields,
             sort=sort,
             include_isoform=include_isoform,
         )
@@ -209,7 +216,16 @@ async def map_ids(
     async with new_client() as client:
         job_id = await start_id_mapping(client, from_db=from_db, to_db=to_db, ids=filtered_ids)
 
+    if ctx is not None:
+        await ctx.info(
+            f"Submitted UniProt ID mapping job ({from_db}->{to_db}) for {len(filtered_ids)} IDs."
+        )
+
     payload = await _poll_mapping_job(job_id, ctx=ctx)
+    if ctx is not None:
+        await ctx.info(
+            f"Completed UniProt ID mapping job ({from_db}->{to_db}) for {len(filtered_ids)} IDs."
+        )
     return parse_mapping_result(payload, from_db=from_db, to_db=to_db)
 
 

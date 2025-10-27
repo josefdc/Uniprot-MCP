@@ -1,6 +1,6 @@
 {
   "primaryAccession": "Q00000",
-  "entryType": "TrEMBL",
+  "entryType": "UniProtKB unreviewed (TrEMBL)",
   "sequence": {
     "value": "MA",
     "length": 2

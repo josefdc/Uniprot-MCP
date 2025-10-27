@@ -3,7 +3,7 @@
     {
       "primaryAccession": "P12345",
       "uniProtkbId": "PROT_HUMAN",
-      "entryType": "Swiss-Prot",
+      "entryType": "UniProtKB reviewed (Swiss-Prot)",
       "proteinDescription": {
         "recommendedName": {
           "fullName": {"value": "Tumor protein p53"}
@@ -13,7 +13,7 @@
     },
     {
       "primaryAccession": "Q00000",
-      "entryType": "TrEMBL",
+      "entryType": "UniProtKB unreviewed (TrEMBL)",
       "organism": {"scientificName": "Mus musculus"}
     }
   ]
