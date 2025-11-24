@@ -9,6 +9,10 @@
 
 A Model Context Protocol (MCP) server that provides seamless access to [UniProtKB](https://www.uniprot.org/) protein data. Query protein entries, sequences, Gene Ontology annotations, and perform ID mappings through a typed, resilient interface designed for LLM agents.
 
+<a href="https://glama.ai/mcp/servers/@josefdc/Uniprot-MCP">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/@josefdc/Uniprot-MCP/badge" alt="UniProt Server MCP server" />
+</a>
+
 ## ✨ Features
 
 - **🔌 Dual Transport**: Stdio for local development and Streamable HTTP for remote deployments
